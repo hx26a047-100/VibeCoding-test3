@@ -24,6 +24,7 @@ export interface ScoreHistory {
   multiplierType: string;
   date: string;
   duration?: number;
+  isHardMode?: boolean;
 }
 
 export interface GameStats {

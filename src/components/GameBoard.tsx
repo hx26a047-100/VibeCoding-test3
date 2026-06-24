@@ -18,9 +18,10 @@ interface GameBoardProps {
   disabled: boolean;
   onSwapAttempt: (r1: number, c1: number, r2: number, c2: number) => void;
   isShuffling: boolean;
+  isHardMode?: boolean;
 }
 
-export default function GameBoard({ board, disabled, onSwapAttempt, isShuffling }: GameBoardProps) {
+export default function GameBoard({ board, disabled, onSwapAttempt, isShuffling, isHardMode }: GameBoardProps) {
   const [selected, setSelected] = useState<{ r: number; c: number } | null>(null);
   
   // Drag / swipe states
@@ -150,7 +151,7 @@ export default function GameBoard({ board, disabled, onSwapAttempt, isShuffling 
         // Tile cell center coordinate percentages
         const tileX = (tile.col + 0.5) * (100 / board[0].length);
         const tileY = (tile.row + 0.5) * (100 / board.length);
-        const tileColor = particleColors[tile.type];
+        const tileColor = isHardMode ? '#f43f5e' : particleColors[tile.type];
 
         // Spawn 8 exploding particles per tile
         for (let i = 0; i < 8; i++) {
@@ -245,7 +246,7 @@ export default function GameBoard({ board, disabled, onSwapAttempt, isShuffling 
                   zIndex: isSel ? 30 : 10,
                 }}
                 className={`cursor-grab active:cursor-grabbing rounded-xl bg-gradient-to-br flex flex-col items-center justify-center p-1.5 border border-white/20 transition-all duration-300 shadow-md ${
-                  config.colors
+                  isHardMode ? 'from-[#e11d48] to-[#9f1239] text-white shadow-[0_0_12px_rgba(225,29,72,0.3)] border-white/10' : config.colors
                 } ${
                   isSel
                     ? 'ring-4 ring-[#D4AF37] scale-[1.05] shadow-[0_0_15px_rgba(212,175,55,0.6)]'

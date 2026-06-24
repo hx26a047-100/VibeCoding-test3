@@ -40,6 +40,7 @@ export default function App() {
   const [isShuffling, setIsShuffling] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isTestPlay, setIsTestPlay] = useState<boolean>(false);
+  const [isHardMode, setIsHardMode] = useState<boolean>(false);
 
   // Stats
   const [stats, setStats] = useState<GameStats>({
@@ -227,8 +228,8 @@ export default function App() {
 
       // Calculate score for each discrete matches cluster
       clusters.forEach((cluster) => {
-        // Base match score: 3 tiles = 10,000, each extra tile increases base score by +10,000
-        const clusterBase = 10000 + (cluster.size - 3) * 10000;
+        // Base match score: 3 tiles = 10,000 (or 15,000 in hard mode), each extra tile increases base score by +10,000
+        const clusterBase = (isHardMode ? 15000 : 10000) + (cluster.size - 3) * 10000;
         turnBaseScore += clusterBase;
 
         // Position cluster floats appropriately (visual center)
@@ -419,6 +420,13 @@ export default function App() {
         {/* State: START / Title Menu Screen */}
         {gameState === 'START' && (
           <div className="grid grid-cols-1 landscape:grid-cols-12 lg:grid-cols-12 gap-6 landscape:gap-4 items-start" id="start-screen">
+            {isHardMode && (
+              <div className="col-span-1 landscape:col-span-12 lg:col-span-12 flex justify-center -mb-2">
+                <span className="text-red-500 font-black text-xl tracking-widest bg-red-500/10 border border-red-500/30 px-6 py-1.5 rounded-full animate-pulse shadow-[0_0_15px_rgba(239,68,68,0.3)] font-mono">
+                  HARD
+                </span>
+              </div>
+            )}
             {/* Left Hand: App Details & Mode Tuning */}
             <div className="col-span-1 landscape:col-span-7 lg:col-span-7 space-y-6 landscape:space-y-3.5 lg:landscape:space-y-6">
               
@@ -519,6 +527,34 @@ export default function App() {
                   ゲームスタート
                 </button>
               </div>
+
+              {/* クイックモード切替パネル (スクロール不要で常に視界に入る位置) */}
+              <div className={`p-4 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-3 transition-all shadow-lg ${
+                isHardMode
+                  ? 'bg-red-950/60 border-red-500/40 shadow-[0_0_15px_rgba(239,68,68,0.2)]'
+                  : 'bg-white/5 border-white/10'
+              }`}>
+                <div className="flex items-center gap-2">
+                  <Flame className={`w-5 h-5 ${isHardMode ? 'text-red-500 animate-bounce' : 'text-[#D4AF37]'}`} />
+                  <span className="text-xs sm:text-sm font-bold text-zinc-200">
+                    現在のモード: <span className={isHardMode ? 'text-red-400 font-black tracking-wider text-sm sm:text-base' : 'text-[#D4AF37] font-black tracking-wider text-sm sm:text-base'}>{isHardMode ? 'HARD (+5000点)' : 'NORMAL'}</span>
+                  </span>
+                </div>
+                <button
+                  onClick={() => {
+                    audio.playSelect();
+                    setIsHardMode(!isHardMode);
+                  }}
+                  className={`w-full sm:w-auto px-6 py-2.5 rounded-full font-bold text-xs sm:text-sm transition-all border cursor-pointer flex items-center justify-center gap-2 ${
+                    isHardMode
+                      ? 'bg-red-600 hover:bg-red-500 border-red-300 text-white shadow-[0_0_12px_rgba(239,68,68,0.8)]'
+                      : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+                  }`}
+                >
+                  <Flame className="w-4 h-4 fill-current" />
+                  モードを切り替える ({isHardMode ? 'NORMALへ' : 'HARDへ'})
+                </button>
+              </div>
             </div>
 
             {/* Right Hand: Highscores Dashboard */}
@@ -543,7 +579,44 @@ export default function App() {
                 </div>
               )}
 
-              <Leaderboard duration={roundDuration} />
+              <Leaderboard duration={roundDuration} isHardMode={isHardMode} />
+            </div>
+
+            {/* ホーム画面一番下中央の「モードを切り替える」特設バナーセクション */}
+            <div className="col-span-1 landscape:col-span-12 lg:col-span-12 mt-4 pt-6 border-t-2 border-white/10 flex flex-col items-center justify-center">
+              <div className={`w-full max-w-3xl p-6 sm:p-8 rounded-3xl border-2 flex flex-col items-center justify-center gap-4 transition-all duration-300 shadow-2xl ${
+                isHardMode
+                  ? 'bg-gradient-to-r from-red-950/80 via-red-900/50 to-red-950/80 border-red-500/60 shadow-[0_0_35px_rgba(239,68,68,0.3)]'
+                  : 'bg-gradient-to-r from-zinc-900 via-zinc-800/80 to-zinc-900 border-white/20 shadow-xl'
+              }`}>
+                <div className="flex items-center gap-2 text-center">
+                  <Flame className={`w-6 h-6 animate-pulse ${isHardMode ? 'text-red-400' : 'text-[#D4AF37]'}`} />
+                  <span className="text-sm sm:text-base font-black tracking-widest uppercase font-mono text-zinc-300">
+                    現在の選択モード: <span className={isHardMode ? 'text-red-400 text-lg sm:text-xl underline decoration-2' : 'text-[#D4AF37] text-lg sm:text-xl'}>{isHardMode ? 'HARD MODE (+5000点ボーナス)' : 'NORMAL MODE'}</span>
+                  </span>
+                </div>
+                
+                <button
+                  onClick={() => {
+                    audio.playSelect();
+                    setIsHardMode(!isHardMode);
+                  }}
+                  className={`px-10 py-4 sm:px-16 sm:py-5 rounded-full font-black text-base sm:text-xl tracking-wider transition-all duration-200 border-2 shadow-2xl cursor-pointer flex items-center gap-3 ${
+                    isHardMode
+                      ? 'bg-red-600 hover:bg-red-500 border-red-300 text-white shadow-[0_0_25px_rgba(239,68,68,0.8)] scale-105'
+                      : 'bg-[#D4AF37] hover:bg-[#bfa032] border-white text-black hover:scale-105 shadow-[0_0_20px_rgba(212,175,55,0.5)]'
+                  }`}
+                >
+                  <Flame className="w-6 h-6 fill-current" />
+                  モードを切り替える ({isHardMode ? 'NORMALに切り替える' : 'HARDに切り替える'})
+                </button>
+
+                <p className="text-xs sm:text-sm text-zinc-400 text-center font-sans">
+                  {isHardMode
+                    ? '★ ハードモードON: 宝石がすべて赤色で統一され（柄で識別）、全ブロックの消去基礎点が+5000点加算されます！'
+                    : '※ ハードモードに切り替えると、難易度の高い赤色統一パズルに挑戦できます（基礎点+5000点ボーナス）'}
+                </p>
+              </div>
             </div>
           </div>
         )}
@@ -563,6 +636,7 @@ export default function App() {
                   disabled={isLocked || gameState === 'PAUSED'}
                   onSwapAttempt={handleSwapAttempt}
                   isShuffling={isShuffling}
+                  isHardMode={isHardMode}
                 />
 
                 {/* Floating score notices popping up */}
@@ -682,6 +756,7 @@ export default function App() {
               onClose={() => setGameState('START')}
               isTestPlay={isTestPlay}
               duration={roundDuration}
+              isHardMode={isHardMode}
             />
 
           </div>

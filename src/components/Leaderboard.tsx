@@ -10,6 +10,7 @@ interface LeaderboardProps {
   onClose?: () => void;
   isTestPlay?: boolean;
   duration?: number;
+  isHardMode?: boolean;
 }
 
 export default function Leaderboard({
@@ -19,6 +20,7 @@ export default function Leaderboard({
   onClose,
   isTestPlay = false,
   duration,
+  isHardMode,
 }: LeaderboardProps) {
   const [allScores, setAllScores] = useState<ScoreHistory[]>([]);
   const [activeTab, setActiveTab] = useState<number>(60);
@@ -67,6 +69,7 @@ export default function Leaderboard({
       maxCombo: maxCombo || 1,
       multiplierType: multiplierType || 'linear',
       duration: gameDuration,
+      isHardMode: isHardMode,
       date: new Date().toLocaleDateString('ja-JP', {
         month: 'short',
         day: 'numeric',
@@ -240,6 +243,11 @@ export default function Leaderboard({
                   <div>
                     <div className="font-semibold text-sm text-zinc-100 flex items-center gap-1.5 font-sans">
                       {score.name}
+                      {score.isHardMode && (
+                        <span className="text-[10px] font-bold text-red-500 bg-red-500/10 border border-red-500/30 px-1 rounded">
+                          HARD
+                        </span>
+                      )}
                       {isTop1 && <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />}
                     </div>
                     <div className="flex items-center gap-2 text-[10px] text-zinc-500 mt-0.5 font-mono">
