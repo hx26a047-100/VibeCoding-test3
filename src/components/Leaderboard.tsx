@@ -26,6 +26,8 @@ export default function Leaderboard({
   const [activeTab, setActiveTab] = useState<number>(60);
   const [playerName, setPlayerName] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [isDeleteMode, setIsDeleteMode] = useState(false);
+  const [selectedScoreId, setSelectedScoreId] = useState<string | null>(null);
 
   // Default active tab to current round duration
   useEffect(() => {
@@ -42,6 +44,14 @@ export default function Leaderboard({
       setActiveTab(duration);
     }
   }, [isRegistering, duration]);
+
+  // Turn off delete mode if registering starts
+  useEffect(() => {
+    if (isRegistering) {
+      setIsDeleteMode(false);
+      setSelectedScoreId(null);
+    }
+  }, [isRegistering]);
 
   // Load all scores once
   useEffect(() => {
@@ -85,13 +95,25 @@ export default function Leaderboard({
     setActiveTab(gameDuration); // Auto switch tab to the played one so user sees their score!
   };
 
-  const clearLeaderboard = () => {
-    const modesLabels: Record<number, string> = { 30: 'クイック', 60: 'ノーマル', 120: 'ロング' };
-    const activeLabel = modesLabels[activeTab] || 'ノーマル';
-    if (window.confirm(`${activeLabel}モードのランキング記録をすべてリセットしますか？`)) {
-      const updated = allScores.filter((s) => (s.duration || 60) !== activeTab);
-      setAllScores(updated);
-      localStorage.setItem('match3_highscores', JSON.stringify(updated));
+  const handleTrashClick = () => {
+    if (!isDeleteMode) {
+      setIsDeleteMode(true);
+      setSelectedScoreId(null);
+      audio.playSelect();
+    } else {
+      if (selectedScoreId) {
+        // 削除実行
+        const updated = allScores.filter((s) => s.id !== selectedScoreId);
+        setAllScores(updated);
+        localStorage.setItem('match3_highscores', JSON.stringify(updated));
+        audio.playMatch(5); // 削除時の音
+        setSelectedScoreId(null);
+        setIsDeleteMode(false);
+      } else {
+        // 選択されていなければキャンセル
+        setIsDeleteMode(false);
+        audio.playDeselect();
+      }
     }
   };
 
@@ -106,7 +128,7 @@ export default function Leaderboard({
 
   const modes = [
     { label: 'クイック (30秒)', value: 30 },
-    { label: 'ノーマル (60秒)', value: 60 },
+    { label: 'ミディアム (60秒)', value: 60 },
     { label: 'ロング (120秒)', value: 120 },
   ];
 
@@ -124,14 +146,27 @@ export default function Leaderboard({
           High Scores
         </h3>
         {displayScores.length > 0 && !isRegistering && (
-          <button
-            onClick={clearLeaderboard}
-            className="text-zinc-500 hover:text-red-400 transition-colors p-1 rounded-md"
-            title="ランキングをクリア"
-            id="clear-leaderboard-btn"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {isDeleteMode && (
+              <span className="text-[10px] bg-red-500/10 text-red-400 px-2 py-0.5 rounded border border-red-500/30 font-bold animate-pulse font-sans">
+                {selectedScoreId ? 'もう一度ゴミ箱を押して削除' : 'レコードを選択してください'}
+              </span>
+            )}
+            <button
+              onClick={handleTrashClick}
+              className={`p-1.5 rounded-md transition-all ${
+                isDeleteMode
+                  ? selectedScoreId
+                    ? 'text-white bg-red-600 hover:bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)] animate-bounce'
+                    : 'text-red-400 bg-red-950/40 hover:bg-red-900/40'
+                  : 'text-zinc-500 hover:text-red-400 bg-transparent'
+              }`}
+              title={isDeleteMode ? "消去を実行/キャンセル" : "ランキングを整理"}
+              id="clear-leaderboard-btn"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
         )}
       </div>
 
@@ -216,11 +251,22 @@ export default function Leaderboard({
         ) : (
           displayScores.map((score, index) => {
             const isTop1 = index === 0;
+            const isSelected = selectedScoreId === score.id;
             return (
               <div
                 key={score.id}
+                onClick={() => {
+                  if (isDeleteMode) {
+                    audio.playSelect();
+                    setSelectedScoreId(isSelected ? null : score.id);
+                  }
+                }}
                 className={`flex items-center justify-between p-3 rounded-xl border transition-all ${
-                  isTop1
+                  isDeleteMode
+                    ? isSelected
+                      ? 'bg-red-950/40 border-red-500 shadow-[0_0_15px_rgba(239,68,68,0.3)] ring-2 ring-red-500 cursor-pointer scale-[1.02]'
+                      : 'bg-black/40 border-dashed border-red-500/30 hover:border-red-500/60 hover:bg-red-950/10 cursor-pointer'
+                    : isTop1
                     ? 'bg-[#D4AF37]/10 border-[#D4AF37]/35 shadow-[0_0_15px_rgba(212,175,55,0.05)]'
                     : 'bg-black/30 border-white/5'
                 }`}
@@ -229,7 +275,11 @@ export default function Leaderboard({
                 <div className="flex items-center gap-3">
                   <span
                     className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs font-mono ${
-                      index === 0
+                      isDeleteMode
+                        ? isSelected
+                          ? 'bg-red-600 text-white shadow-md'
+                          : 'bg-zinc-800 text-zinc-500 border border-white/5'
+                        : index === 0
                         ? 'bg-[#D4AF37] text-black shadow-md'
                         : index === 1
                         ? 'bg-zinc-300 text-zinc-900'
@@ -248,7 +298,7 @@ export default function Leaderboard({
                           HARD
                         </span>
                       )}
-                      {isTop1 && <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />}
+                      {isTop1 && !isDeleteMode && <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />}
                     </div>
                     <div className="flex items-center gap-2 text-[10px] text-zinc-500 mt-0.5 font-mono">
                       <span className="flex items-center gap-0.5">
@@ -261,14 +311,25 @@ export default function Leaderboard({
                   </div>
                 </div>
 
-                <div className="text-right">
-                  <div className={`font-mono font-bold text-base ${isTop1 ? 'text-[#D4AF37]' : 'text-zinc-100'}`}>
-                    {score.score.toLocaleString()}
+                <div className="text-right flex items-center gap-3">
+                  <div>
+                    <div className={`font-mono font-bold text-base ${isTop1 && !isDeleteMode ? 'text-[#D4AF37]' : 'text-zinc-100'}`}>
+                      {score.score.toLocaleString()}
+                    </div>
+                    <div className="text-[9px] text-zinc-600 flex items-center justify-end gap-1 font-mono">
+                      <Calendar className="w-2.5 h-2.5" />
+                      {score.date}
+                    </div>
                   </div>
-                  <div className="text-[9px] text-zinc-600 flex items-center justify-end gap-1 font-mono">
-                    <Calendar className="w-2.5 h-2.5" />
-                    {score.date}
-                  </div>
+                  {isDeleteMode && (
+                    <div className={`w-5 h-5 rounded-full flex items-center justify-center border transition-all ${
+                      isSelected
+                        ? 'bg-red-500 border-red-400 text-white shadow-[0_0_8px_rgba(239,68,68,0.5)] animate-pulse'
+                        : 'bg-transparent border-red-500/40 text-red-500/40'
+                    }`}>
+                      <Trash2 className="w-3 h-3" />
+                    </div>
+                  )}
                 </div>
               </div>
             );

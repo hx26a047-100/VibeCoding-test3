@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { GameState, Tile, MultiplierSetting, GameStats, ScoreHistory } from './types';
+import { GameState, Tile, MultiplierSetting, GameStats, ScoreHistory, TileType } from './types';
 import {
   createNewBoard,
   scanMatches,
@@ -31,6 +31,9 @@ import {
   Dumbbell,
   Volume2,
   VolumeX,
+  Heart,
+  Diamond,
+  Square,
 } from 'lucide-react';
 
 export default function App() {
@@ -41,6 +44,13 @@ export default function App() {
   const [isMuted, setIsMuted] = useState(false);
   const [isTestPlay, setIsTestPlay] = useState<boolean>(false);
   const [isHardMode, setIsHardMode] = useState<boolean>(false);
+  const [doubleScoreType, setDoubleScoreType] = useState<TileType | null>(null);
+  const doubleScoreTypeRef = useRef<TileType | null>(null);
+
+  // Keep ref synchronized to prevent closure stale states in recursive cascades
+  useEffect(() => {
+    doubleScoreTypeRef.current = doubleScoreType;
+  }, [doubleScoreType]);
 
   // Stats
   const [stats, setStats] = useState<GameStats>({
@@ -117,6 +127,7 @@ export default function App() {
     setTimeRemaining(roundDuration);
     setCurrentMultiplier(1.0);
     setFloatingScores([]);
+    setDoubleScoreType(null);
     setIsLocked(false);
     setIsShuffling(false);
     setGameState('PLAYING');
@@ -138,6 +149,7 @@ export default function App() {
     setTimeRemaining(9999);
     setCurrentMultiplier(1.0);
     setFloatingScores([]);
+    setDoubleScoreType(null);
     setIsLocked(false);
     setIsShuffling(false);
     setGameState('PLAYING');
@@ -153,7 +165,9 @@ export default function App() {
       }
       timerId = setInterval(() => {
         setTimeRemaining((prev) => {
-          if (prev <= 1) {
+          const nextTime = prev - 1;
+
+          if (nextTime <= 0) {
             clearInterval(timerId);
             setGameState('GAMEOVER');
             audio.playGameOverJingle();
@@ -161,11 +175,20 @@ export default function App() {
           }
 
           // Trigger tick heartbeat sound in final 10 seconds area
-          if (prev <= 11) {
+          if (nextTime <= 10) {
             audio.playHeartbeat();
           }
 
-          return prev - 1;
+          // 制限時間が残り半分以下になった時に、ランダムで1つの宝石タイプを「スコア2倍」として決定
+          const halfTime = roundDuration / 2;
+          if (nextTime <= halfTime && doubleScoreTypeRef.current === null) {
+            const randomType = Math.floor(Math.random() * 6) as TileType;
+            setDoubleScoreType(randomType);
+            doubleScoreTypeRef.current = randomType;
+            audio.playMatch(4); // 演出用サウンド
+          }
+
+          return nextTime;
         });
       }, 1000);
     }
@@ -173,7 +196,7 @@ export default function App() {
     return () => {
       if (timerId) clearInterval(timerId);
     };
-  }, [gameState, isTestPlay]);
+  }, [gameState, isTestPlay, roundDuration]);
 
   // Clean up floating points after slide fades
   useEffect(() => {
@@ -230,7 +253,12 @@ export default function App() {
       clusters.forEach((cluster) => {
         // Base match score: 3 tiles = 10,000 (or 15,000 in hard mode), each extra tile increases base score by +10,000
         const clusterBase = (isHardMode ? 15000 : 10000) + (cluster.size - 3) * 10000;
-        turnBaseScore += clusterBase;
+        
+        // Determine if this cluster is of the double score type using ref
+        const isDouble = doubleScoreTypeRef.current !== null && cluster.type === doubleScoreTypeRef.current;
+        const finalClusterBase = isDouble ? clusterBase * 2 : clusterBase;
+
+        turnBaseScore += finalClusterBase;
 
         // Position cluster floats appropriately (visual center)
         let sumRow = 0;
@@ -248,13 +276,13 @@ export default function App() {
 
         // Adjust for current combo coefficient
         const coeffMult = 1.0 + (combo - 1) * multiplierSetting.coefficient;
-        const pointsAwarded = Math.round(clusterBase * coeffMult);
+        const pointsAwarded = Math.round(finalClusterBase * coeffMult);
 
         turnFloating.push({
           id: Math.random().toString(),
           x: px,
           y: py,
-          text: `+${pointsAwarded.toLocaleString()}${combo > 1 ? ` (${coeffMult.toFixed(1)}x COMBO!)` : ''}`,
+          text: `+${pointsAwarded.toLocaleString()}${combo > 1 ? ` (${coeffMult.toFixed(1)}x COMBO!)` : ''}${isDouble ? ' 🔥2倍!' : ''}`,
         });
       });
 
@@ -294,7 +322,7 @@ export default function App() {
       // 7. Check recursively for new cascade chains!
       await processMatchTurn(shiftedBoard, combo + 1);
     },
-    [multiplierSetting, gameState]
+    [multiplierSetting, gameState, doubleScoreType, isHardMode]
   );
 
   // Active swap validator
@@ -497,7 +525,7 @@ export default function App() {
                       >
                         <span className="text-sm font-mono">{secs}秒</span>
                         <span className="text-[9px] font-sans font-medium text-zinc-500">
-                          {secs === 30 ? 'クイック' : secs === 60 ? 'ノーマル' : 'ロング'}
+                          {secs === 30 ? 'クイック' : secs === 60 ? 'ミディアム' : 'ロング'}
                         </span>
                       </button>
                     ))}
@@ -627,6 +655,58 @@ export default function App() {
             
             {/* Grid Board container */}
             <div className="col-span-1 landscape:col-span-5 lg:col-span-7 flex flex-col items-center justify-center">
+              {/* スコア2倍ボーナス状況パネル */}
+              <div className="w-full max-w-[480px] mb-3 px-4 py-2.5 rounded-2xl bg-black/40 border border-white/10 shadow-lg text-center flex items-center justify-center gap-3">
+                {doubleScoreType === null ? (
+                  <div className="flex items-center gap-2 text-zinc-400 text-xs sm:text-sm font-semibold">
+                    <Sparkles className="w-4 h-4 text-zinc-500 animate-pulse" />
+                    <span>制限時間残り半分で、ランダムな1種類の宝石が <span className="text-[#D4AF37] font-bold">スコア2倍</span> に！</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-center gap-2 text-center w-full animate-combo-pulse">
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                      <span className="text-amber-400 font-extrabold text-[10px] sm:text-xs uppercase tracking-wider font-mono bg-amber-400/10 border border-amber-400/30 px-2 py-0.5 rounded">
+                        TIME BONUS
+                      </span>
+                      <span className="text-zinc-200 text-xs sm:text-sm font-medium flex items-center gap-1.5">
+                        {(() => {
+                          const config = {
+                            0: { icon: Heart, label: 'ハート', colorClass: 'text-rose-500' },
+                            1: { icon: Diamond, label: 'ダイヤ', colorClass: 'text-blue-500' },
+                            2: { icon: Square, label: 'スクエア', colorClass: 'text-green-500' },
+                            3: { icon: Flame, label: 'フレイム', colorClass: 'text-amber-500' },
+                            4: { icon: Sparkles, label: 'スター', colorClass: 'text-purple-500' },
+                            5: { icon: Zap, label: 'サンダー', colorClass: 'text-yellow-500' },
+                          }[doubleScoreType];
+
+                          if (!config) return null;
+                          const IconComponent = config.icon;
+                          const displayColor = isHardMode ? 'text-red-500 animate-pulse' : config.colorClass;
+
+                          return (
+                            <>
+                              <span className={`p-1 rounded-lg bg-white/5 border border-white/10 inline-flex items-center justify-center ${displayColor}`}>
+                                <IconComponent className="w-3.5 h-3.5 fill-current" />
+                              </span>
+                              <span className={`${displayColor} font-black underline underline-offset-4 decoration-2`}>
+                                {config.label}
+                              </span>
+                              <span className="text-zinc-300">
+                                を消すと <span className="text-amber-400 font-extrabold text-xs sm:text-sm animate-pulse bg-gradient-to-r from-amber-400 to-yellow-500 bg-clip-text text-transparent">スコア2倍!!</span>
+                              </span>
+                            </>
+                          );
+                        })()}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Floating score overlays directly mapping coordinates inside board relative block */}
               <div className="relative w-full aspect-square max-w-[480px] landscape:max-w-[70vh] lg:landscape:max-w-[480px]">
                 
